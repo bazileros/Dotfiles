@@ -36,10 +36,11 @@ This repository contains the configuration settings for [Kitty](https://sw.kovid
 
 ### Window and Tab Settings
 
-- **Window Border Width:** 0
+- **Window Border Width:** 1.5pt
 - **Window Margin Width:** 15
-- **Active Border Color:** #ffffff
-- **Inactive Border Color:** #cccccc
+- **Active Border Color:** `#c678dd` (One Dark magenta — kitty's default is green `#00ff00`)
+- **Inactive Border Color:** `#3e4452`
+- **Split Borders:** minimal borders drawn only between/around splits
 - **Tab-Bar Colors:**
   - Active Tab Foreground: #000
   - Active Tab Background: #eee
@@ -72,7 +73,10 @@ This repository contains the configuration settings for [Kitty](https://sw.kovid
   - New OS Window: Super + N
   - Close Window: Super + W
   - New Window: Ctrl + Shift + Enter
+  - Split Right (vsplit): Ctrl + Shift + D
+  - Split Down (hsplit): Ctrl + Shift + Alt + D
   - Next Window: Ctrl + Shift + ]
+  - Previous Window: Ctrl + Shift + [
 
 - **Tab Management:**
   - Next Tab: Ctrl + Shift + Right
