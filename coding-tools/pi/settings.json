@@ -38,5 +38,12 @@
     "npm:@juicesharp/rpiv-todo",
     "npm:@gotgenes/pi-permission-system",
     "git:github.com/ghoseb/pi-askuserquestion"
-  ]
+  ],
+  "lastChangelogVersion": "1.7.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.5.3",
+    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
+    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "46.1.1",
+    "{\"source\":\"git:github.com/ghoseb/pi-askuserquestion\",\"scope\":\"user\"}": "1.0.1"
+  }
 }
