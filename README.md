@@ -58,9 +58,22 @@ cd Dotfiles
 ./install/setup --apply    # actually runs the steps
 ```
 
-`install/setup` detects Linux (apt/snap, dnf, pacman, zypper), macOS (Homebrew), WSL,
+### Flags
+
+| Flag                             | What it does                                                                                                                 |
+|----------------------------------|------------------------------------------------------------------------------------------------------------------------------|
+| `--apply`                        | run every step unattended (no gum needed)                                                                                    |
+| `--server` / `--desktop`         | pick the profile; headless Linux auto-detects to server                                                                      |
+| `--only essentials,node,…`       | run just those steps (`essentials node coding fetch tooling symlinks pi-deps pi shell git ssh code-server`)                  |
+| `--check`                        | health-check an existing setup and exit: tool versions, symlinks point into the repo, `zsh -i -c exit`, `nvim --headless +q` |
+| `--update`                       | `git pull --ff-only` + re-link configs only — no package installs                                                            |
+| `--ssh-harden`                   | add the SSH hardening step (Debian/Ubuntu)                                                                                   |
+| `--ssh-user NAME --ssh-key PATH` | run that hardening unattended — it still refuses to disable password auth unless a key is on the account                     |
+| `--code-server`                  | add the optional web-IDE step (writes a systemd *user* unit bound to 127.0.0.1, does not enable it)                          |
+
+`install/setup --help` prints the same table. `install/setup` detects Linux (apt/snap, dnf, pacman, zypper), macOS (Homebrew), WSL,
 Termux, and native Windows, then: installs missing shell essentials (git, zsh,
-curl), prompt tooling (`fastfetch` from your package manager; `oh-my-posh` from
+curl, tmux), prompt tooling (`fastfetch` from your package manager; `oh-my-posh` from
 pacman when available, otherwise its official installer, otherwise the AUR via
 paru/yay — not in most distro repos), installs the coding stack (`ghostex-bin`
 and `pi-bin` from the AUR on Arch; `neovim`, `kitty`, `nodejs`/`npm`, `ripgrep`,
@@ -68,7 +81,7 @@ and `pi-bin` from the AUR on Arch; `neovim`, `kitty`, `nodejs`/`npm`, `ripgrep`,
 `install/bootstrap`, installs the pi extensions' npm dependency, and sets up git
 identity.
 
-Interactive mode requires [gum](https://github.com/charmbracelet/gum) — it is auto-installed via your OS package manager when possible (apt, dnf, zypper, pacman, brew, or Termux pkg). If gum cannot be installed automatically, setup prints manual instructions and exits. `--apply` is non-interactive and does not require gum.
+Interactive mode requires [gum](https://github.com/charmbracelet/gum) — it is auto-installed via your OS package manager when possible (apt, dnf, zypper, pacman, brew, or Termux pkg). With gum you get one multi-select screen for the steps; without it, one Y/N prompt per step. If gum cannot be installed automatically, setup prints manual instructions and exits. `--apply` is non-interactive and does not require gum.
 
 The fetch step needs a JavaScript runtime. Setup prefers [bun](https://bun.sh) (auto-installed via OS packages) and falls back to Node.js/npm. If neither can be installed, the fetch step is skipped with guidance on what to install.
 
@@ -100,9 +113,27 @@ sudo bash install/ssh_hardening.sh        # optional: key-only SSH, ufw, fail2ba
 
 `--apply` runs unattended (no gum, no prompts; apt runs with
 `DEBIAN_FRONTEND=noninteractive`), and finishes by setting `zsh` as the login
-shell — log out and back in to land in it. `--ssh-harden` adds the interactive
-SSH hardening step to the same run when a terminal is available. `gh auth login`
-uses the device flow, so no browser is needed on the server.
+shell — log out and back in to land in it. `tmux` is installed and
+`~/.tmux.conf` linked, so a dropped connection does not kill the work
+(`tmux new -A -s main` to reattach).
+
+Hardening is opt-in and guarded two ways: `--ssh-harden` adds the interactive
+step, and
+
+```sh
+./install/setup --ssh-harden --ssh-user alice --ssh-key ~/id_ed25519.pub --apply
+```
+
+runs it unattended. Either way it refuses to disable password and root login
+until an `authorized_keys` entry actually exists for that account (and the key
+line passes `ssh-keygen -lf`), so a wrong `ssh-copy-id` host cannot lock you
+out. `gh auth login` uses the device flow, so no browser is needed on the
+server.
+
+Also worth knowing on a server: `./install/setup --check` verifies the result
+(tool versions, links pointing into the repo, `zsh -i -c exit`,
+`nvim --headless +q`) and `./install/setup --update` re-syncs the repo and
+re-links configs without touching packages.
 
 Optional extras that stay manual: `bash install/code-server.sh` (rootless web
 VS Code) and `bash install/termux/setup-ubuntu.sh` (proot Ubuntu inside Termux).
