@@ -46,6 +46,14 @@ created=0
 skipped=0
 backed_up=0
 
+# Symlinking through sudo would write into /root instead of the invoking user's
+# home (and leave root-owned dirs behind). Allow genuine root logins, reject
+# `sudo ./install/bootstrap`.
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+  warn "run this as $SUDO_USER, without sudo — it only writes into \$HOME"
+  exit 2
+fi
+
 rel() { printf '~%s' "${1#"$HOME"}"; }
 
 backup_path() {                 # $1 dest -> first free <dest>.bak[.N]
@@ -135,6 +143,9 @@ fi
 # --- config dirs -----------------------------------------------------------
 link "coding-tools/nvim" "$HOME/.config/nvim"
 link "shell/kitty"       "$HOME/.config/kitty"
+# tmux reads ~/.tmux.conf on every version in use (the ~/.config/tmux path needs
+# 3.1+), so link the file rather than a directory
+link "shell/tmux/tmux.conf" "$HOME/.tmux.conf"
 # opencode: link ONLY opencode.json, not the whole dir — ~/.config/opencode
 # holds runtime state (skills/, .oh-my-opencode-slim manifest, node_modules,
 # ponytail's .ponytail-active) that must NOT be written into the git repo.

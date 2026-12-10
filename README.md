@@ -58,7 +58,7 @@ cd Dotfiles
 ./install/setup --apply    # actually runs the steps
 ```
 
-`install/setup` detects Linux (apt/dnf/pacman/zypper), macOS (Homebrew), WSL,
+`install/setup` detects Linux (apt/snap, dnf, pacman, zypper), macOS (Homebrew), WSL,
 Termux, and native Windows, then: installs missing shell essentials (git, zsh,
 curl), prompt tooling (`fastfetch` from your package manager; `oh-my-posh` from
 pacman when available, otherwise its official installer, otherwise the AUR via
@@ -71,6 +71,41 @@ identity.
 Interactive mode requires [gum](https://github.com/charmbracelet/gum) — it is auto-installed via your OS package manager when possible (apt, dnf, zypper, pacman, brew, or Termux pkg). If gum cannot be installed automatically, setup prints manual instructions and exits. `--apply` is non-interactive and does not require gum.
 
 The fetch step needs a JavaScript runtime. Setup prefers [bun](https://bun.sh) (auto-installed via OS packages) and falls back to Node.js/npm. If neither can be installed, the fetch step is skipped with guidance on what to install.
+
+## On an Ubuntu/Debian server
+
+A Linux box with no `DISPLAY`/`WAYLAND_DISPLAY` is detected as a **server**
+(force it with `--server`, or force the desktop flow with `--desktop`). The
+server profile skips GUI-only pieces — `kitty` and `ghostex` — and makes these
+apt-specific choices, because the Ubuntu archive lags the tools it needs:
+
+| Piece       | Source on Ubuntu/Debian                         | Why                                   |
+|-------------|-------------------------------------------------|---------------------------------------|
+| `gh`        | `snap install gh --classic`                     | archive copy is stale                 |
+| `nvim`      | `snap install nvim --classic`, tarball fallback | 22.04 ships 0.6, config needs 0.9.4+  |
+| `node`      | NodeSource 22 (`NODE_MAJOR=20` to override)     | 22.04/24.04 ship 12/18, pi needs 20+  |
+| `gum`       | snap, then Charm's apt repo                     | not in the Ubuntu or Debian archive   |
+| `pi`        | `npm i -g @earendil-works/pi-coding-agent`      | `pi-bin` is Arch/AUR only             |
+| `fd`        | `fd-find` + a `~/.local/bin/fd` shim            | Ubuntu renames the binary to `fdfind` |
+| build tools | `build-essential`, `unzip`                      | no compiler for nvim/mason builds     |
+
+```sh
+# on a fresh VPS, as a sudo-capable user (root works too)
+git clone https://github.com/<you>/Dotfiles.git ~/Dotfiles
+cd ~/Dotfiles
+./install/setup --server                 # plan only — changes nothing
+./install/setup --server --apply          # do it
+sudo bash install/ssh_hardening.sh        # optional: key-only SSH, ufw, fail2ban
+```
+
+`--apply` runs unattended (no gum, no prompts; apt runs with
+`DEBIAN_FRONTEND=noninteractive`), and finishes by setting `zsh` as the login
+shell — log out and back in to land in it. `--ssh-harden` adds the interactive
+SSH hardening step to the same run when a terminal is available. `gh auth login`
+uses the device flow, so no browser is needed on the server.
+
+Optional extras that stay manual: `bash install/code-server.sh` (rootless web
+VS Code) and `bash install/termux/setup-ubuntu.sh` (proot Ubuntu inside Termux).
 
 ## On ML4W Hyprland machines
 
@@ -121,7 +156,8 @@ that already points at the repo is skipped. Re-running it is safe.
 
 | Platform  | How                                                              |
 |-----------|------------------------------------------------------------------|
-| Linux     | `install/setup` picks apt/dnf/zypper/pacman automatically; gum + bun/Node auto-provisioned |
+| Linux     | `install/setup` picks apt/snap, dnf, zypper or pacman automatically; gum + bun/Node auto-provisioned |
+| Ubuntu/Debian server | `install/setup --server --apply` (auto when headless): snap for gh/nvim/gum, NodeSource Node 22, no GUI apps |
 | macOS     | Same flow via Homebrew (`install/setup` installs git, gh, oh-my-posh, fastfetch); gum + bun auto-provisioned via brew |
 | Windows   | PowerShell: `install/git.ps1` (needs gh) + `winget install JanDeDobbeleer.OhMyPosh` for the same prompt. Shell configs + config dirs: run `install/setup` inside WSL, or `mklink` manually |
 | Termux    | `install/setup` (pkg branch), plus optional `install/termux/setup-ubuntu.sh` for a proot Ubuntu server; gum + bun/Node via pkg |
