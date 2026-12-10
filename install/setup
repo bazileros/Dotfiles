@@ -1051,6 +1051,10 @@ do_run() {
 OS="$(detect_os)"
 info "platform: $OS"
 
+# --only may name an optional step; turn its flag on so it is in the list
+case ",$ONLY," in *,code-server,*) CODE_SERVER=true ;; esac
+case ",$ONLY," in *,ssh,*) SSH_HARDEN=true ;; esac
+
 case "$OS" in
   linux|wsl)
     PKG="$(pkg_mgr)"
