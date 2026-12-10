@@ -64,7 +64,7 @@ cd Dotfiles
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------------|
 | `--apply`                        | run every step unattended (no gum needed)                                                                                    |
 | `--server` / `--desktop`         | pick the profile; headless Linux auto-detects to server                                                                      |
-| `--only essentials,node,…`       | run just those steps (`essentials node coding fetch tooling symlinks pi-deps pi shell git ssh code-server`)                  |
+| `--only essentials,node,…`       | run just those steps (`essentials nvm node coding fetch tooling symlinks pi-deps pi shell git ssh code-server`)              |
 | `--check`                        | health-check an existing setup and exit: tool versions, symlinks point into the repo, `zsh -i -c exit`, `nvim --headless +q` |
 | `--update`                       | `git pull --ff-only` + re-link configs only — no package installs                                                            |
 | `--ssh-harden`                   | add the SSH hardening step (Debian/Ubuntu)                                                                                   |
@@ -73,7 +73,10 @@ cd Dotfiles
 
 `install/setup --help` prints the same table. `install/setup` detects Linux (apt/snap, dnf, pacman, zypper), macOS (Homebrew), WSL,
 Termux, and native Windows, then: installs missing shell essentials (git, zsh,
-curl, tmux), prompt tooling (`fastfetch` from your package manager; `oh-my-posh` from
+curl, tmux); installs [nvm](https://github.com/nvm-sh/nvm) plus a default Node
+(pinned installer tag, `NVM_NODE=lts/*` unless you set `NVM_VERSION`/
+`NVM_NODE`) and uses that node for the rest of the run; prompt tooling
+(`fastfetch` from your package manager; `oh-my-posh` from
 pacman when available, otherwise its official installer, otherwise the AUR via
 paru/yay — not in most distro repos), installs the coding stack (`ghostex-bin`
 and `pi-bin` from the AUR on Arch; `neovim`, `kitty`, `nodejs`/`npm`, `ripgrep`,

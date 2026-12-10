@@ -490,7 +490,104 @@ install_node_nodesource() { # Ubuntu ships Node 12 (22.04) / 18 (24.04)
   install_pkgs apt-get nodejs
 }
 
+# --- nvm: the shell config sources ~/.nvm/nvm.sh, so setup owns installing it --
+# nvm is a shell function, not a binary: every call runs in a subshell that
+# sources it. Pinned tag; override with NVM_VERSION / NVM_NODE.
+NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+NVM_VERSION="${NVM_VERSION:-v0.41.0}"
+NVM_NODE="${NVM_NODE:-lts/*}"
+
+nvm_run() { # run a command with nvm loaded
+  (
+    export NVM_DIR
+    [ -s "$NVM_DIR/nvm.sh" ] || exit 1
+    # shellcheck disable=SC1091
+    . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 || exit 1
+    "$@"
+  )
+}
+
+nvm_node() { # version nvm's default alias resolves to (v26.15.0), or empty
+  # NOT `nvm_run node -v`: sourcing nvm.sh does not switch PATH, so that would
+  # report whatever node the calling shell already had.
+  local v
+  v="$(nvm_run nvm version default 2>/dev/null)" || return 1
+  case "$v" in
+  v[0-9]*) printf '%s' "$v" ;;
+  *) return 1 ;;
+  esac
+}
+
+install_nvm() {
+  note "installing nvm $NVM_VERSION into $NVM_DIR"
+  if ! $APPLY; then
+    note "(dry run) would install nvm $NVM_VERSION from raw.githubusercontent.com"
+    return 0
+  fi
+  local tmp
+  tmp="$(mktemp)"
+  if ! curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh" -o "$tmp"; then
+    rm -f "$tmp"
+    warn "could not download the nvm installer"
+    return 1
+  fi
+  # PROFILE=/dev/null matters twice over: nvm's installer appends its source
+  # block to ~/.zshrc and ~/.bashrc, and both are symlinks into this repo.
+  # shell_config already sources ~/.nvm/nvm.sh, so nothing should be written.
+  if ! NVM_DIR="$NVM_DIR" PROFILE=/dev/null bash "$tmp"; then
+    rm -f "$tmp"
+    warn "the nvm installer failed"
+    return 1
+  fi
+  rm -f "$tmp"
+  [ -s "$NVM_DIR/nvm.sh" ] || {
+    warn "$NVM_DIR/nvm.sh missing after the installer"
+    return 1
+  }
+}
+
+install_nvm_node() {
+  local resolved
+  resolved="$(nvm_run nvm version "$NVM_NODE" 2>/dev/null)" || resolved=""
+  if [ -n "$resolved" ] && [ "$resolved" != "N/A" ]; then
+    note "node $resolved already installed via nvm"
+    return 0
+  fi
+  note "installing node $NVM_NODE via nvm"
+  if ! $APPLY; then
+    note "(dry run) would run: nvm install $NVM_NODE && nvm alias default $NVM_NODE"
+    return 0
+  fi
+  nvm_run nvm install "$NVM_NODE" || {
+    warn "nvm install $NVM_NODE failed"
+    return 1
+  }
+  nvm_run nvm alias default "$NVM_NODE" >/dev/null || warn "could not set the default alias"
+}
+
+step_nvm() { # nvm + a default node
+  if [ -s "$NVM_DIR/nvm.sh" ]; then
+    note "nvm present (v$(nvm_run nvm --version 2>/dev/null))"
+  else
+    install_nvm || return 1
+  fi
+  install_nvm_node
+}
+
 step_node() { # Node >= 20: pi and the extensions' npm ci need it
+  local nv nvm_major
+  nv="$(nvm_node)" || nv=""
+  if [ -n "$nv" ]; then
+    nvm_major="${nv#v}"
+    nvm_major="${nvm_major%%.*}"
+    if [ "$nvm_major" -ge "$NODE_MIN_MAJOR" ] 2>/dev/null; then
+      note "node $nv via nvm (default alias)"
+      # nvm only exports its node inside a shell that sourced it; the rest of
+      # this run (npm ci, npm -g) needs it on PATH
+      PATH="$NVM_DIR/versions/node/$nv/bin:$PATH"
+      return 0
+    fi
+  fi
   if command -v node >/dev/null 2>&1 && [ "$(node_major)" -ge "$NODE_MIN_MAJOR" ]; then
     note "node $(node -v) present"
     return 0
@@ -1076,6 +1173,7 @@ case "$OS" in
     fi
     STEP_LABELS=(
       "shell essentials (git, zsh, curl)"
+      "nvm + default Node (the shell config sources ~/.nvm)"
       "Node.js 20+ (pi and npm ci need it)"
       "coding stack (neovim, cli tools, ghostex/pi)"
       "fetch third-party content (zsh plugins, agent skills)"
@@ -1086,9 +1184,9 @@ case "$OS" in
       "login shell -> zsh"
       "git identity via gh"
     )
-    STEP_FNS=(step_essentials step_node step_coding step_fetch step_tooling \
+    STEP_FNS=(step_essentials step_nvm step_node step_coding step_fetch step_tooling \
       step_symlinks step_pi step_pi_install step_shell step_git)
-    STEP_KEYS=(essentials node coding fetch tooling symlinks pi-deps pi shell git)
+    STEP_KEYS=(essentials nvm node coding fetch tooling symlinks pi-deps pi shell git)
     if $SSH_HARDEN; then
       STEP_LABELS+=("ssh hardening (Debian/Ubuntu, interactive)")
       STEP_FNS+=(step_ssh_harden)
