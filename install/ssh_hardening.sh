@@ -12,21 +12,60 @@
 # Run ON the server as root (or sudo). WARNING: your key must be installed
 # below BEFORE password auth is disabled, or you will lock yourself out.
 
+#   ./install/ssh_hardening.sh                       interactive
+#   ./install/ssh_hardening.sh --user alice --key ~/id_ed25519.pub
+#                                                    unattended (no prompts)
+#   --firewall / --no-firewall                       answer the fail2ban+ufw
+#                                                    question without a prompt
+#
+# Either way it refuses to disable password auth unless a key is actually
+# installed for the account — that is the difference between hardening and
+# locking yourself out.
+
 set -euo pipefail
+
+USERNAME=""
+KEY_SRC=""
+FIREWALL=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) shift; USERNAME="${1:-}" ;;
+    --key) shift; KEY_SRC="${1:-}" ;;
+    --firewall) FIREWALL=y ;;
+    --no-firewall) FIREWALL=n ;;
+    -h | --help)
+      sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) echo "unknown argument: $1 (try --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root (or: sudo $0)" >&2; exit 1; }
 command -v apt-get >/dev/null 2>&1 || { echo "this script targets Debian/Ubuntu servers (apt-get)" >&2; exit 1; }
 command -v sshd >/dev/null 2>&1 || { echo "openssh-server does not appear to be installed" >&2; exit 1; }
 
 banner() { printf '\n====================================\n%s\n====================================\n' "$1"; }
-# prompt on stderr so command substitution captures only the answer
-ask()    { printf '%s ' "$1" >&2; read -r ANS || exit 1; printf '%s' "$ANS"; }
+# prompt on stderr so command substitution captures only the answer;
+# $2 is a preset answer used when the caller supplied it (unattended mode)
+ask() {
+  if [ -n "${2:-}" ]; then
+    printf '%s %s\n' "$1" "$2" >&2
+    printf '%s' "$2"
+    return
+  fi
+  printf '%s ' "$1" >&2
+  read -r ANS || exit 1
+  printf '%s' "$ANS"
+}
 
 banner "1/5 — update packages"
 apt-get update && apt-get upgrade -y
 
 banner "2/5 — create a non-root sudo user"
-USERNAME="$(ask "New username:")"
+USERNAME="$(ask "New username:" "$USERNAME")"
+[ -n "$USERNAME" ] || { echo "no username — aborting" >&2; exit 1; }
 if id "$USERNAME" >/dev/null 2>&1; then
   echo "user '$USERNAME' already exists — skipping creation" >&2
 else
@@ -36,21 +75,48 @@ fi
 USER_HOME="/home/$USERNAME"
 
 banner "3/5 — install your public key for $USERNAME"
-echo "From your CLIENT machine (not here), log in with your password and run:"
-echo "    ssh-copy-id $USERNAME@<this-server-ip>"
-echo
-echo "or paste the contents of your client's ~/.ssh/id_ed25519.pub below"
-echo "and press Enter (leave empty if you used ssh-copy-id):"
-read -r PUBKEY || true
+if [ -n "$KEY_SRC" ]; then
+  [ -r "$KEY_SRC" ] || { echo "cannot read key file: $KEY_SRC" >&2; exit 1; }
+  PUBKEY="$(cat "$KEY_SRC")"
+else
+  echo "From your CLIENT machine (not here), log in with your password and run:"
+  echo "    ssh-copy-id $USERNAME@<this-server-ip>"
+  echo
+  echo "or paste the contents of your client's ~/.ssh/id_ed25519.pub below"
+  echo "and press Enter (leave empty if you used ssh-copy-id):"
+  read -r PUBKEY || true
+fi
 if [ -n "$PUBKEY" ]; then
+  printf '%s\n' "$PUBKEY" | ssh-keygen -lf - >/dev/null 2>&1 || {
+    echo "that is not a valid public key line — refusing to install it" >&2
+    exit 1
+  }
   mkdir -p "$USER_HOME/.ssh"
-  echo "$PUBKEY" >> "$USER_HOME/.ssh/authorized_keys"
+  printf '%s\n' "$PUBKEY" >> "$USER_HOME/.ssh/authorized_keys"
   chmod 700 "$USER_HOME/.ssh"
   chmod 600 "$USER_HOME/.ssh/authorized_keys"
   chown -R "$USERNAME:$USERNAME" "$USER_HOME/.ssh"
   echo "key installed for $USERNAME"
 fi
-ask "Verify key login works from a SECOND terminal, then press Enter to continue:"
+
+# Hard stop: the drop-in below turns off password AND root login. Without a key
+# on the account that is a guaranteed lockout, so check for one here.
+if [ ! -s "$USER_HOME/.ssh/authorized_keys" ]; then
+  cat >&2 <<MSG
+refusing to disable password auth: $USER_HOME/.ssh/authorized_keys is missing or empty.
+Fix it first, from your CLIENT machine:
+    ssh-copy-id $USERNAME@<this-server-ip>
+Then re-run this script.
+MSG
+  exit 1
+fi
+
+if [ -n "$KEY_SRC" ]; then
+  echo "unattended: skipping the 'verify key login' pause — open a SECOND terminal"
+  echo "and confirm '$USERNAME' can log in with the key before this script finishes"
+else
+  ask "Verify key login works from a SECOND terminal, then press Enter to continue:"
+fi
 
 banner "4/5 — key-only auth (root login + passwords off)"
 DROPIN=/etc/ssh/sshd_config.d/00-hardening.conf
@@ -142,7 +208,12 @@ echo "config valid — restarting sshd"
 systemctl restart ssh 2>/dev/null || systemctl restart sshd
 
 banner "5/5 — optional firewall + brute-force protection"
-ANSWER="$(ask "Install fail2ban + ufw and enable the firewall? [y/N]")"
+if [ -n "$FIREWALL" ]; then
+  ANSWER="$FIREWALL"
+  echo "Install fail2ban + ufw and enable the firewall? [y/N] $ANSWER"
+else
+  ANSWER="$(ask "Install fail2ban + ufw and enable the firewall? [y/N]")"
+fi
 case "$ANSWER" in
   y|Y)
     apt-get install -y fail2ban ufw
